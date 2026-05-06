@@ -1,0 +1,745 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hemangioma ROI Annotator — v3 Unified</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family: 'Courier New', monospace; background:#0f1117; color:#e8e8e8; height:100vh; display:flex; flex-direction:column; overflow:hidden; }
+
+  /* ── SETUP SCREEN ── */
+  #setup-screen {
+    display:flex; align-items:center; justify-content:center;
+    height:100vh; background:#0f1117;
+  }
+  .setup-card {
+    background:#1a1d27; border:1px solid #2d9e75; border-radius:10px;
+    padding:40px 48px; width:100%; max-width:480px;
+    box-shadow:0 8px 40px rgba(0,0,0,0.6);
+  }
+  .setup-card h1 { font-size:14px; color:#2d9e75; letter-spacing:2px; text-transform:uppercase; margin-bottom:4px; }
+  .setup-card .sub { font-size:11px; color:#555; margin-bottom:28px; letter-spacing:1px; }
+
+  .setup-field { margin-bottom:18px; }
+  .setup-field label { display:block; font-size:10px; color:#888; letter-spacing:2px; text-transform:uppercase; margin-bottom:6px; }
+  .setup-field input,
+  .setup-field select {
+    width:100%; background:#13151f; border:1px solid #2a2d3a; border-radius:5px;
+    color:#e8e8e8; font-family:'Courier New',monospace; font-size:12px;
+    padding:9px 12px; outline:none; transition:border-color 0.2s;
+  }
+  .setup-field input:focus,
+  .setup-field select:focus { border-color:#2d9e75; }
+  .setup-field select option { background:#13151f; }
+
+  .upload-zone {
+    border:2px dashed #2a2d3a; border-radius:7px; padding:24px;
+    text-align:center; cursor:pointer; transition:all 0.2s; margin-bottom:18px;
+  }
+  .upload-zone:hover { border-color:#2d9e75; background:rgba(45,158,117,0.05); }
+  .upload-zone p { font-size:11px; color:#555; letter-spacing:1px; }
+  .upload-zone .uz-count { margin-top:8px; font-size:12px; font-weight:bold; color:#2d9e75; min-height:18px; }
+  #file-input { display:none; }
+
+  .btn-begin {
+    width:100%; background:#2d9e75; border:none; color:#0f1117;
+    font-family:'Courier New',monospace; font-size:11px; letter-spacing:2px;
+    text-transform:uppercase; font-weight:bold; padding:12px; border-radius:6px;
+    cursor:pointer; transition:background 0.2s;
+  }
+  .btn-begin:hover:not(:disabled) { background:#3dbf8e; }
+  .btn-begin:disabled { opacity:0.3; cursor:not-allowed; }
+
+  /* ── ANNOTATOR SCREEN ── */
+  #annotator-screen { display:none; flex-direction:column; height:100vh; }
+
+  #header { background:#1a1d27; border-bottom:2px solid #2d9e75; padding:10px 20px; display:flex; align-items:center; gap:14px; flex-shrink:0; flex-wrap:wrap; }
+  #header h1 { font-size:14px; color:#2d9e75; letter-spacing:2px; text-transform:uppercase; }
+  .session-badge { font-size:10px; color:#888; background:#13151f; border:1px solid #2a2d3a; border-radius:4px; padding:3px 10px; letter-spacing:1px; }
+  .session-badge b { color:#2d9e75; }
+  #nav-btns { display:flex; gap:8px; margin-left:auto; align-items:center; flex-wrap:wrap; }
+  .progress { font-size:11px; color:#555; }
+  .progress span { color:#2d9e75; font-weight:bold; }
+  #roi-count { font-size:10px; color:#2d9e75; background:#1e3028; padding:3px 8px; border-radius:4px; }
+
+  #main { display:flex; flex:1; overflow:hidden; }
+
+  #sidebar { width:200px; background:#13151f; border-right:1px solid #2a2d3a; padding:12px; overflow-y:auto; flex-shrink:0; }
+  #sidebar h3 { font-size:10px; color:#2d9e75; letter-spacing:2px; margin-bottom:10px; }
+  .img-item { padding:6px 9px; border-radius:5px; cursor:pointer; margin-bottom:3px; border:1px solid transparent; font-size:10px; transition:all 0.15s; line-height:1.4; }
+  .img-item:hover { background:#1e2130; border-color:#2d9e75; }
+  .img-item.active { background:#1e3028; border-color:#2d9e75; color:#2d9e75; }
+  .img-item.done { border-color:#4a7c5e; }
+  .img-item .dot { display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:5px; background:#333; }
+  .img-item.done .dot { background:#2d9e75; }
+
+  #canvas-wrap { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:12px; overflow:hidden; }
+
+  #info-bar { background:#1a1d27; border:1px solid #2a2d3a; border-radius:8px; padding:8px 16px; margin-bottom:10px; display:flex; gap:20px; align-items:center; width:100%; max-width:900px; flex-wrap:wrap; }
+  #info-bar .label { font-size:10px; color:#555; text-transform:uppercase; letter-spacing:1px; }
+  #info-bar .val   { font-size:12px; color:#e8e8e8; font-weight:bold; }
+
+  #canvas-container { position:relative; cursor:crosshair; border:2px solid #2a2d3a; border-radius:8px; overflow:hidden; max-width:860px; transition:border-color 0.3s; }
+  canvas { display:block; max-width:100%; max-height:calc(100vh - 250px); }
+
+  #toolbar { display:flex; gap:8px; margin-top:10px; align-items:center; flex-wrap:wrap; justify-content:center; }
+  #instructions { font-size:11px; color:#555; text-align:center; margin-top:6px; }
+
+  #pixel-warning {
+    display:none; margin-top:8px; border-radius:6px; padding:7px 14px;
+    font-size:11px; font-weight:bold; letter-spacing:0.5px; text-align:center;
+    max-width:860px; width:100%;
+  }
+  #pixel-warning.ok    { display:block; background:rgba(45,158,117,0.15); color:#2d9e75; border:1px solid rgba(45,158,117,0.4); }
+  #pixel-warning.warn  { display:block; background:rgba(255,165,0,0.15);  color:#ffa500; border:1px solid rgba(255,165,0,0.4); }
+  #pixel-warning.error { display:block; background:rgba(226,75,74,0.15);  color:#e24b4a; border:1px solid rgba(226,75,74,0.4); }
+
+  #results-panel { width:250px; background:#13151f; border-left:1px solid #2a2d3a; padding:12px; overflow-y:auto; flex-shrink:0; }
+  #results-panel h3 { font-size:10px; color:#2d9e75; letter-spacing:2px; margin-bottom:10px; }
+  .metric-row { display:flex; justify-content:space-between; padding:5px 0; border-bottom:1px solid #1e2130; font-size:11px; }
+  .metric-name { color:#888; }
+  .metric-val  { color:#e8e8e8; font-weight:bold; }
+  #export-btn { width:100%; margin-top:12px; }
+  .progress-bar-wrap { background:#1e2130; border-radius:4px; height:4px; margin-top:10px; overflow:hidden; }
+  .progress-bar-fill { height:100%; background:#2d9e75; border-radius:4px; transition:width 0.3s; }
+
+  button { padding:7px 14px; border-radius:6px; border:1px solid #2d9e75; background:transparent; color:#2d9e75; cursor:pointer; font-family:inherit; font-size:11px; letter-spacing:1px; text-transform:uppercase; transition:all 0.15s; }
+  button:hover { background:#2d9e75; color:#0f1117; }
+  button.primary { background:#2d9e75; color:#0f1117; font-weight:bold; }
+  button.primary:hover { background:#3dbf8e; }
+  button.danger { border-color:#e24b4a; color:#e24b4a; }
+  button.danger:hover { background:#e24b4a; color:#fff; }
+  button:disabled { opacity:0.3; cursor:not-allowed; }
+  button.guide-btn { border-color:#7a5fa0; color:#b09acc; }
+  button.guide-btn:hover { background:#7a5fa0; color:#fff; }
+
+  /* ── GUIDE MODAL ── */
+  .modal-overlay { display:none; position:fixed; inset:0; background:rgba(0,0,0,0.8); z-index:100; align-items:center; justify-content:center; padding:20px; }
+  .modal-overlay.open { display:flex; }
+  .modal-box { background:#1a1d27; border:1px solid #2d9e75; border-radius:10px; padding:28px 32px; max-width:620px; width:100%; max-height:90vh; overflow-y:auto; }
+  .modal-box h2 { font-size:13px; color:#2d9e75; letter-spacing:2px; text-transform:uppercase; margin-bottom:4px; }
+  .modal-sub { font-size:11px; color:#555; margin-bottom:18px; }
+  .guide-panels { display:flex; gap:14px; margin-bottom:18px; }
+  .guide-panel { flex:1; background:#13151f; border-radius:8px; padding:12px; text-align:center; }
+  .guide-panel h4 { font-size:10px; letter-spacing:2px; text-transform:uppercase; margin-bottom:8px; }
+  .guide-panel.good h4 { color:#2d9e75; }
+  .guide-panel.bad  h4 { color:#e24b4a; }
+  .guide-panel p { font-size:10px; margin-top:7px; }
+  .guide-panel.good p { color:#4a9e75; }
+  .guide-panel.bad  p { color:#9e4a4a; }
+  .guide-rules { background:#13151f; border-radius:8px; padding:12px 16px; margin-bottom:16px; }
+  .guide-rules p { font-size:10px; font-weight:bold; color:#888; text-transform:uppercase; letter-spacing:1.5px; margin-bottom:8px; }
+  .guide-rules li { font-size:11px; color:#e8e8e8; margin-left:16px; margin-bottom:5px; line-height:1.5; }
+  .threshold-table { width:100%; border-collapse:collapse; font-size:11px; margin-bottom:16px; }
+  .threshold-table th { background:#13151f; padding:7px 10px; text-align:left; font-size:10px; text-transform:uppercase; letter-spacing:1px; color:#555; border-bottom:1px solid #2a2d3a; }
+  .threshold-table td { padding:7px 10px; border-bottom:1px solid #1e2130; }
+  .threshold-table tr:last-child td { border-bottom:none; }
+  .dot-g { display:inline-block; width:9px; height:9px; border-radius:50%; background:#2d9e75; margin-right:5px; vertical-align:middle; }
+  .dot-a { display:inline-block; width:9px; height:9px; border-radius:50%; background:#ffa500; margin-right:5px; vertical-align:middle; }
+  .dot-r { display:inline-block; width:9px; height:9px; border-radius:50%; background:#e24b4a; margin-right:5px; vertical-align:middle; }
+</style>
+</head>
+<body>
+
+<!-- ════════════ SETUP SCREEN ════════════ -->
+<div id="setup-screen">
+  <div class="setup-card">
+    <h1>🩺 Hemangioma ROI Annotator</h1>
+    <p class="sub">v3 unified — all raters, all sessions, one tool</p>
+
+    <div class="setup-field">
+      <label>Rater ID</label>
+      <input type="text" id="rater-id-input" placeholder="e.g.  Rater_1   or   Dr_Smith" autocomplete="off" spellcheck="false">
+    </div>
+
+    <div class="setup-field">
+      <label>Session</label>
+      <select id="session-select">
+        <option value="S1_Original">Session 1 — Original</option>
+        <option value="S2_ReAnnotation">Session 2 — Re-annotation (≥2 weeks later)</option>
+        <option value="S3_InterRater">Session 3 — Inter-rater</option>
+      </select>
+    </div>
+
+    <div class="upload-zone" id="upload-zone">
+      <p>📂  Click to select images — order will be randomised</p>
+      <div class="uz-count" id="uz-count"></div>
+    </div>
+    <input type="file" id="file-input" multiple accept="image/*">
+
+    <button class="btn-begin" id="begin-btn" disabled onclick="beginSession()">Begin Annotation Session</button>
+  </div>
+</div>
+
+<!-- ════════════ ANNOTATOR SCREEN ════════════ -->
+<div id="annotator-screen">
+  <div id="header">
+    <h1>🩺 Hemangioma ROI Annotator</h1>
+    <span class="session-badge">Rater: <b id="hdr-rater">—</b> &nbsp;·&nbsp; Session: <b id="hdr-session">—</b></span>
+    <span class="progress">Image <span id="cur-num">1</span> of <span id="tot-num">—</span></span>
+    <span id="roi-count">0 confirmed</span>
+    <div id="nav-btns">
+      <button onclick="prevImg()">← Prev</button>
+      <button onclick="nextImg()">Next →</button>
+      <button class="primary" onclick="analyseROI()" id="analyse-btn" disabled>Analyse ROI</button>
+      <button class="danger" onclick="clearROI()">Clear</button>
+      <button class="guide-btn" onclick="openGuide()">📏 ROI Guide</button>
+    </div>
+  </div>
+
+  <div id="main">
+    <div id="sidebar"><div id="img-list"></div></div>
+
+    <div id="canvas-wrap">
+      <div id="info-bar">
+        <div><div class="label">Rater</div><div class="val" id="ib-rater">—</div></div>
+        <div><div class="label">Session</div><div class="val" id="ib-session" style="font-size:10px">—</div></div>
+        <div><div class="label">Image</div><div class="val" id="ib-idx">—</div></div>
+        <div><div class="label">File</div><div class="val" id="ib-file" style="font-size:10px;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">—</div></div>
+      </div>
+      <div id="canvas-container">
+        <canvas id="main-canvas"></canvas>
+      </div>
+      <div id="toolbar">
+        <span style="font-size:11px;color:#555">Mode:</span>
+        <button onclick="setMode('polygon')" id="btn-poly" class="primary">Polygon (click points)</button>
+        <button onclick="setMode('rect')"    id="btn-rect">Rectangle (drag)</button>
+        <button onclick="undoPoint()">↩ Undo point</button>
+        <button onclick="closePolygon()" id="btn-close" disabled>Close polygon</button>
+      </div>
+      <div id="pixel-warning"></div>
+      <div id="instructions">Polygon mode: click to add points around the lesion → "Close polygon" when done &nbsp;|&nbsp; Rectangle: drag a box</div>
+    </div>
+
+    <div id="results-panel">
+      <h3>Colour Metrics</h3>
+      <div id="metrics-list"><div style="color:#444;font-size:11px">Draw an ROI then click Analyse</div></div>
+      <button id="export-btn" onclick="exportCSV()">⬇ Export all results CSV</button>
+      <div class="progress-bar-wrap"><div class="progress-bar-fill" id="prog-fill" style="width:0%"></div></div>
+      <div style="margin-top:14px">
+        <h3>All Results</h3>
+        <div id="all-results" style="font-size:10px;color:#555;line-height:1.8"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════ GUIDE MODAL ════════════ -->
+<div class="modal-overlay" id="guide-modal">
+  <div class="modal-box">
+    <h2>📏 ROI Drawing Guide</h2>
+    <p class="modal-sub">Follow these rules for consistent, tight tracing across all sessions and raters.</p>
+    <div class="guide-panels">
+      <div class="guide-panel good">
+        <h4>✓ Correct — Tight ROI</h4>
+        <svg width="190" height="148" viewBox="0 0 190 148" style="background:#0f1117;border-radius:6px;">
+          <rect width="190" height="148" fill="#b07050"/>
+          <ellipse cx="95" cy="74" rx="40" ry="32" fill="#a03030"/>
+          <polygon points="57,74 65,51 83,45 107,45 125,51 133,74 125,97 107,103 83,103 65,97"
+                   fill="rgba(45,158,117,0.25)" stroke="#2d9e75" stroke-width="2.5" stroke-dasharray="5,3"/>
+          <circle cx="57"  cy="74"  r="3.5" fill="#2d9e75"/>
+          <circle cx="65"  cy="51"  r="3.5" fill="#2d9e75"/>
+          <circle cx="83"  cy="45"  r="3.5" fill="#2d9e75"/>
+          <circle cx="107" cy="45"  r="3.5" fill="#2d9e75"/>
+          <circle cx="125" cy="51"  r="3.5" fill="#2d9e75"/>
+          <circle cx="133" cy="74"  r="3.5" fill="#2d9e75"/>
+          <circle cx="125" cy="97"  r="3.5" fill="#2d9e75"/>
+          <circle cx="107" cy="103" r="3.5" fill="#2d9e75"/>
+          <circle cx="83"  cy="103" r="3.5" fill="#2d9e75"/>
+          <circle cx="65"  cy="97"  r="3.5" fill="#2d9e75"/>
+        </svg>
+        <p>Polygon hugs lesion edge tightly</p>
+      </div>
+      <div class="guide-panel bad">
+        <h4>✗ Wrong — Loose ROI</h4>
+        <svg width="190" height="148" viewBox="0 0 190 148" style="background:#0f1117;border-radius:6px;">
+          <rect width="190" height="148" fill="#b07050"/>
+          <ellipse cx="95" cy="74" rx="40" ry="32" fill="#a03030"/>
+          <rect x="16" y="16" width="158" height="116" rx="5"
+                fill="rgba(226,75,74,0.15)" stroke="#e24b4a" stroke-width="2.5" stroke-dasharray="5,3"/>
+          <circle cx="16"  cy="16"  r="3.5" fill="#e24b4a"/>
+          <circle cx="174" cy="16"  r="3.5" fill="#e24b4a"/>
+          <circle cx="174" cy="132" r="3.5" fill="#e24b4a"/>
+          <circle cx="16"  cy="132" r="3.5" fill="#e24b4a"/>
+        </svg>
+        <p>Rectangle captures surrounding normal skin</p>
+      </div>
+    </div>
+    <div class="guide-rules">
+      <p>Protocol Rules</p>
+      <ul>
+        <li>Trace <strong>only the visibly erythematous / raised lesion tissue</strong> — as tight as possible</li>
+        <li>Exclude all surrounding normal skin, shadow, clothing, and hair</li>
+        <li>Use <strong>8–15 polygon points</strong> — never a loose rectangle around the face</li>
+        <li>If the lesion has fully resolved, draw the ROI over the <strong>anatomical site</strong> where it was</li>
+        <li>When uncertain about the edge — go <strong>tighter, not looser</strong></li>
+        <li>Aim for ROI under <strong>30,000 pixels</strong> (most lesions: 3,000–17,000 px)</li>
+      </ul>
+    </div>
+    <table class="threshold-table">
+      <tr><th>Pixel count</th><th>Meaning</th><th>Tool response</th></tr>
+      <tr><td><span class="dot-g"></span>≤ 30,000</td><td>Good tight ROI</td><td style="color:#2d9e75">Green — proceed normally</td></tr>
+      <tr><td><span class="dot-a"></span>30,001 – 80,000</td><td>Possibly loose</td><td style="color:#ffa500">Amber warning — check, can still confirm</td></tr>
+      <tr><td><span class="dot-r"></span>&gt; 80,000</td><td>Too large</td><td style="color:#e24b4a"><strong>Red — Analyse disabled. Must redraw.</strong></td></tr>
+    </table>
+    <button class="primary" onclick="closeGuide()">✓ Understood — Close</button>
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════════
+//  STATE
+// ══════════════════════════════════
+let IMAGES     = [];
+let currentIdx = 0;
+let mode       = 'polygon';
+let polyPoints = [];
+let rectStart  = null;
+let rectEnd    = null;
+let isDragging = false;
+let allResults = {};
+
+let RATER_ID      = '';
+let SESSION_LABEL = '';
+
+// ══════════════════════════════════
+//  SETUP
+// ══════════════════════════════════
+const uploadZone = document.getElementById('upload-zone');
+const fileInput  = document.getElementById('file-input');
+const uzCount    = document.getElementById('uz-count');
+const beginBtn   = document.getElementById('begin-btn');
+const raterInput = document.getElementById('rater-id-input');
+let   loadedFiles = [];
+
+uploadZone.addEventListener('click', () => fileInput.click());
+
+fileInput.addEventListener('change', e => {
+  const files = Array.from(e.target.files);
+  if (!files.length) return;
+  // Fisher-Yates shuffle
+  for (let i = files.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [files[i], files[j]] = [files[j], files[i]];
+  }
+  loadedFiles = files;
+  uzCount.textContent = files.length + ' image' + (files.length !== 1 ? 's' : '') + ' loaded — order randomised';
+  checkReady();
+});
+
+raterInput.addEventListener('input', checkReady);
+
+function checkReady() {
+  beginBtn.disabled = !(raterInput.value.trim() && loadedFiles.length > 0);
+}
+
+function beginSession() {
+  RATER_ID      = raterInput.value.trim();
+  SESSION_LABEL = document.getElementById('session-select').value;
+
+  IMAGES = loadedFiles.map(f => ({ file: f, name: f.name, url: URL.createObjectURL(f) }));
+
+  document.getElementById('setup-screen').style.display    = 'none';
+  document.getElementById('annotator-screen').style.display = 'flex';
+
+  document.getElementById('hdr-rater').textContent   = RATER_ID;
+  document.getElementById('hdr-session').textContent = SESSION_LABEL;
+  document.getElementById('ib-rater').textContent    = RATER_ID;
+  document.getElementById('ib-session').textContent  = SESSION_LABEL;
+  document.getElementById('tot-num').textContent     = IMAGES.length;
+
+  buildSidebar();
+  loadImage(0);
+}
+
+// ══════════════════════════════════
+//  CANVAS
+// ══════════════════════════════════
+const canvas = document.getElementById('main-canvas');
+const ctx    = canvas.getContext('2d');
+const imgEl  = new Image();
+let   scale  = 1;
+
+function loadImage(idx) {
+  currentIdx = idx;
+  polyPoints = [];
+  rectStart  = null;
+  rectEnd    = null;
+  isDragging = false;
+
+  clearPixelWarning();
+  updateSidebar();
+  updateInfoBar();
+
+  imgEl.onload = () => {
+    const maxW = canvas.parentElement.clientWidth  || 860;
+    const maxH = window.innerHeight - 250;
+    scale = Math.min(maxW / imgEl.naturalWidth, maxH / imgEl.naturalHeight, 1);
+    canvas.width  = Math.round(imgEl.naturalWidth  * scale);
+    canvas.height = Math.round(imgEl.naturalHeight * scale);
+    redraw();
+    const r = allResults[IMAGES[idx].name];
+    showMetrics(r || null);
+  };
+  imgEl.src = IMAGES[idx].url;
+
+  document.getElementById('cur-num').textContent    = idx + 1;
+  document.getElementById('analyse-btn').disabled   = true;
+  document.getElementById('btn-close').disabled     = true;
+}
+
+function redraw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(imgEl, 0, 0, canvas.width, canvas.height);
+
+  const saved = allResults[IMAGES[currentIdx].name];
+  if (saved && saved.polyPoints) {
+    ctx.beginPath();
+    saved.polyPoints.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+    ctx.closePath();
+    ctx.fillStyle   = 'rgba(45,158,117,0.25)';
+    ctx.strokeStyle = '#2d9e75';
+    ctx.lineWidth   = 2;
+    ctx.fill();
+    ctx.stroke();
+    return;
+  }
+
+  if (mode === 'polygon' && polyPoints.length) {
+    ctx.beginPath();
+    polyPoints.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+    ctx.strokeStyle = '#2d9e75';
+    ctx.lineWidth   = 2;
+    ctx.stroke();
+    polyPoints.forEach(p => {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+      ctx.fillStyle = '#2d9e75';
+      ctx.fill();
+    });
+  }
+
+  if (mode === 'rect' && rectStart && rectEnd) {
+    const x = Math.min(rectStart.x, rectEnd.x), y = Math.min(rectStart.y, rectEnd.y);
+    const w = Math.abs(rectEnd.x - rectStart.x),  h = Math.abs(rectEnd.y - rectStart.y);
+    ctx.fillStyle   = 'rgba(45,158,117,0.15)';
+    ctx.strokeStyle = '#2d9e75';
+    ctx.lineWidth   = 2;
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeRect(x, y, w, h);
+  }
+}
+
+// ── Canvas events ──
+canvas.addEventListener('click', e => {
+  if (mode !== 'polygon') return;
+  const {x, y} = cXY(e);
+  polyPoints.push({x, y});
+  document.getElementById('btn-close').disabled   = polyPoints.length < 3;
+  document.getElementById('analyse-btn').disabled = true;
+  redraw();
+});
+
+canvas.addEventListener('mousedown', e => {
+  if (mode !== 'rect') return;
+  rectStart  = cXY(e);
+  rectEnd    = null;
+  isDragging = true;
+});
+
+canvas.addEventListener('mousemove', e => {
+  if (!isDragging) return;
+  rectEnd = cXY(e);
+  redraw();
+});
+
+canvas.addEventListener('mouseup', e => {
+  if (!isDragging) return;
+  isDragging = false;
+  rectEnd    = cXY(e);
+  if (rectStart && rectEnd) document.getElementById('analyse-btn').disabled = false;
+  redraw();
+});
+
+function cXY(e) {
+  const r = canvas.getBoundingClientRect();
+  return { x: e.clientX - r.left, y: e.clientY - r.top };
+}
+
+// ══════════════════════════════════
+//  MODE / POLYGON CONTROLS
+// ══════════════════════════════════
+function setMode(m) {
+  mode = m;
+  document.getElementById('btn-poly').classList.toggle('primary', m === 'polygon');
+  document.getElementById('btn-rect').classList.toggle('primary', m === 'rect');
+  if (m === 'rect') document.getElementById('btn-close').disabled = true;
+}
+
+function closePolygon() {
+  if (polyPoints.length < 3) return;
+  document.getElementById('analyse-btn').disabled = false;
+  document.getElementById('btn-close').disabled   = true;
+}
+
+function undoPoint() {
+  if (mode !== 'polygon' || !polyPoints.length) return;
+  polyPoints.pop();
+  document.getElementById('btn-close').disabled   = polyPoints.length < 3;
+  document.getElementById('analyse-btn').disabled = true;
+  redraw();
+}
+
+function clearROI() {
+  polyPoints = [];
+  rectStart  = null;
+  rectEnd    = null;
+  isDragging = false;
+  document.getElementById('analyse-btn').disabled = true;
+  document.getElementById('btn-close').disabled   = true;
+  clearPixelWarning();
+  showMetrics(null);
+  redraw();
+}
+
+// ══════════════════════════════════
+//  ANALYSE ROI
+// ══════════════════════════════════
+function analyseROI() {
+  const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const data = imgData.data;
+  const W = canvas.width, H = canvas.height;
+  const mask = new Uint8Array(W * H);
+
+  if (mode === 'polygon') {
+    for (let py = 0; py < H; py++)
+      for (let px = 0; px < W; px++)
+        if (pointInPoly(px, py, polyPoints)) mask[py * W + px] = 1;
+  } else if (rectStart && rectEnd) {
+    const x0 = Math.round(Math.min(rectStart.x, rectEnd.x));
+    const y0 = Math.round(Math.min(rectStart.y, rectEnd.y));
+    const x1 = Math.round(Math.max(rectStart.x, rectEnd.x));
+    const y1 = Math.round(Math.max(rectStart.y, rectEnd.y));
+    for (let py = y0; py <= y1; py++)
+      for (let px = x0; px <= x1; px++)
+        if (px >= 0 && px < W && py >= 0 && py < H)
+          mask[py * W + px] = 1;
+  }
+
+  let n = 0, sumR = 0, sumG = 0, sumB = 0, sumL = 0, sumA = 0, sumBs = 0, sumEI = 0;
+  for (let i = 0; i < mask.length; i++) {
+    if (!mask[i]) continue;
+    const d = i * 4;
+    const r = data[d] / 255, g = data[d+1] / 255, b = data[d+2] / 255;
+    const [L, aa, bb] = rgbToLab(data[d], data[d+1], data[d+2]);
+    sumR += r; sumG += g; sumB += b;
+    sumL += L; sumA += aa; sumBs += bb;
+    sumEI += (r - g) / (r + g + 0.0001);
+    n++;
+  }
+
+  if (n === 0) { alert('No pixels in ROI — please try again'); return; }
+
+  // Pixel gate — hard block above 80k
+  updatePixelWarning(n);
+  if (n > 80000) return;
+
+  const metrics = {
+    pixels: n,
+    EI:     round4(sumEI / n),
+    L:      round4(sumL / n),
+    a:      round4(sumA / n),
+    b:      round4(sumBs / n),
+    R_mean: round4(sumR / n * 255),
+    G_mean: round4(sumG / n * 255),
+    B_mean: round4(sumB / n * 255),
+  };
+
+  const img = IMAGES[currentIdx];
+  allResults[img.name] = {
+    ...metrics,
+    filename:    img.name,
+    rater_id:    RATER_ID,
+    session:     SESSION_LABEL,
+    image_index: currentIdx + 1,
+    polyPoints:  mode === 'polygon' ? [...polyPoints] : buildRectPoly(),
+  };
+
+  const el = document.getElementById('item-' + currentIdx);
+  if (el) { el.classList.add('done'); el.querySelector('.dot').style.background = '#2d9e75'; }
+
+  showMetrics(metrics);
+  updateAllResults();
+  updateProgress();
+  redraw();
+
+  document.getElementById('canvas-container').style.borderColor = '#2d9e75';
+  setTimeout(() => document.getElementById('canvas-container').style.borderColor = '#2a2d3a', 600);
+}
+
+function buildRectPoly() {
+  const x0 = Math.min(rectStart.x, rectEnd.x), y0 = Math.min(rectStart.y, rectEnd.y);
+  const x1 = Math.max(rectStart.x, rectEnd.x), y1 = Math.max(rectStart.y, rectEnd.y);
+  return [{x:x0,y:y0},{x:x1,y:y0},{x:x1,y:y1},{x:x0,y:y1}];
+}
+
+// ══════════════════════════════════
+//  PIXEL WARNING
+// ══════════════════════════════════
+function updatePixelWarning(n) {
+  const bar = document.getElementById('pixel-warning');
+  if (n <= 30000) {
+    bar.className   = 'ok';
+    bar.textContent = '✓ ' + n.toLocaleString() + ' px — good tight ROI';
+  } else if (n <= 80000) {
+    bar.className   = 'warn';
+    bar.textContent = '⚠ ' + n.toLocaleString() + ' px — boundary may be too loose. Check ROI does not include perilesional skin. You may still confirm.';
+  } else {
+    bar.className   = 'error';
+    bar.textContent = '✗ ' + n.toLocaleString() + ' px — ROI too large. Please redraw tighter (Analyse is blocked above 80,000 px).';
+  }
+}
+
+function clearPixelWarning() {
+  const bar = document.getElementById('pixel-warning');
+  bar.className   = '';
+  bar.textContent = '';
+}
+
+// ══════════════════════════════════
+//  METRICS / RESULTS DISPLAY
+// ══════════════════════════════════
+function showMetrics(m) {
+  const el = document.getElementById('metrics-list');
+  if (!m) { el.innerHTML = '<div style="color:#444;font-size:11px">Draw an ROI then click Analyse</div>'; return; }
+  el.innerHTML = [
+    ['EI (erythema index)', m.EI],
+    ['L* (lightness)',      m.L],
+    ['a* (redness)',        m.a],
+    ['b* (yellow/blue)',    m.b],
+    ['R mean',              m.R_mean],
+    ['G mean',              m.G_mean],
+    ['B mean',              m.B_mean],
+    ['Pixel count',         m.pixels.toLocaleString()],
+  ].map(([name, val]) =>
+    `<div class="metric-row"><span class="metric-name">${name}</span><span class="metric-val">${val}</span></div>`
+  ).join('');
+}
+
+function updateAllResults() {
+  const rows = Object.values(allResults);
+  document.getElementById('all-results').innerHTML = rows.map(r =>
+    `<div style="padding:3px 0;border-bottom:1px solid #1e2130">
+       <b style="color:#2d9e75">${r.filename}</b><br>
+       EI=${r.EI} &nbsp; L*=${r.L} &nbsp; a*=${r.a}
+     </div>`
+  ).join('');
+}
+
+function updateProgress() {
+  const done  = Object.keys(allResults).length;
+  const total = IMAGES.length;
+  document.getElementById('roi-count').textContent = done + ' / ' + total + ' confirmed';
+  document.getElementById('prog-fill').style.width  = (done / total * 100) + '%';
+}
+
+// ══════════════════════════════════
+//  SIDEBAR
+// ══════════════════════════════════
+function buildSidebar() {
+  const list = document.getElementById('img-list');
+  list.innerHTML = '<div style="font-size:10px;color:#2d9e75;letter-spacing:2px;margin-bottom:8px;">IMAGES (randomised)</div>';
+  IMAGES.forEach((img, i) => {
+    const div       = document.createElement('div');
+    div.className   = 'img-item' + (allResults[img.name] ? ' done' : '');
+    div.id          = 'item-' + i;
+    const short     = img.name.length > 24 ? img.name.slice(0, 22) + '…' : img.name;
+    div.innerHTML   = `<span class="dot"></span>${i+1}. ${short}`;
+    div.addEventListener('click', () => loadImage(i));
+    list.appendChild(div);
+  });
+}
+
+function updateSidebar() {
+  IMAGES.forEach((_, i) => {
+    const el = document.getElementById('item-' + i);
+    if (el) el.classList.toggle('active', i === currentIdx);
+  });
+}
+
+function updateInfoBar() {
+  document.getElementById('ib-idx').textContent  = (currentIdx + 1) + ' / ' + IMAGES.length;
+  document.getElementById('ib-file').textContent = IMAGES[currentIdx].name;
+}
+
+// ══════════════════════════════════
+//  NAVIGATION
+// ══════════════════════════════════
+function prevImg() { if (currentIdx > 0) loadImage(currentIdx - 1); }
+function nextImg() { if (currentIdx < IMAGES.length - 1) loadImage(currentIdx + 1); }
+
+// ══════════════════════════════════
+//  CSV EXPORT
+// ══════════════════════════════════
+function exportCSV() {
+  const rows = Object.values(allResults);
+  if (!rows.length) { alert('No results yet — annotate at least one image first'); return; }
+  const headers = ['rater_id','session','image_index','filename','EI','L','a','b','R_mean','G_mean','B_mean','pixels'];
+  const lines   = [headers.join(',')];
+  rows.forEach(r => lines.push(headers.map(h => r[h] !== undefined ? r[h] : '').join(',')));
+  const blob = new Blob([lines.join('\n')], {type:'text/csv'});
+  const a    = document.createElement('a');
+  a.href     = URL.createObjectURL(blob);
+  const ts   = new Date().toISOString().slice(0, 19).replace(/:/g, '-');
+  a.download = `IH_annotations_${RATER_ID}_${SESSION_LABEL}_${ts}.csv`;
+  a.click();
+}
+
+// ══════════════════════════════════
+//  GUIDE MODAL
+// ══════════════════════════════════
+function openGuide()  { document.getElementById('guide-modal').classList.add('open'); }
+function closeGuide() { document.getElementById('guide-modal').classList.remove('open'); }
+
+// ══════════════════════════════════
+//  HELPERS
+// ══════════════════════════════════
+function pointInPoly(x, y, pts) {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const xi = pts[i].x, yi = pts[i].y, xj = pts[j].x, yj = pts[j].y;
+    if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) inside = !inside;
+  }
+  return inside;
+}
+
+function round4(v) { return Math.round(v * 10000) / 10000; }
+
+function rgbToLab(r8, g8, b8) {
+  let r = r8/255, g = g8/255, b = b8/255;
+  r = r > 0.04045 ? Math.pow((r+0.055)/1.055, 2.4) : r/12.92;
+  g = g > 0.04045 ? Math.pow((g+0.055)/1.055, 2.4) : g/12.92;
+  b = b > 0.04045 ? Math.pow((b+0.055)/1.055, 2.4) : b/12.92;
+  let X = (r*0.4124 + g*0.3576 + b*0.1805) / 0.95047;
+  let Y = (r*0.2126 + g*0.7152 + b*0.0722) / 1.00000;
+  let Z = (r*0.0193 + g*0.1192 + b*0.9505) / 1.08883;
+  const f = v => v > 0.008856 ? Math.pow(v, 1/3) : 7.787*v + 16/116;
+  const fx = f(X), fy = f(Y), fz = f(Z);
+  return [116*fy - 16, 500*(fx - fy), 200*(fy - fz)];
+}
+
+// ══════════════════════════════════
+//  KEYBOARD SHORTCUTS
+// ══════════════════════════════════
+document.addEventListener('keydown', e => {
+  if (document.getElementById('annotator-screen').style.display === 'none') return;
+  if (e.key === 'ArrowRight') nextImg();
+  if (e.key === 'ArrowLeft')  prevImg();
+  if (e.key === 'Enter' && !document.getElementById('analyse-btn').disabled) analyseROI();
+  if (e.key === 'Escape') clearROI();
+  if (e.key === 'z' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); undoPoint(); }
+});
+</script>
+</body>
+</html>
