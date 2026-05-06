@@ -145,7 +145,7 @@ Thresholds: Koo & Mae (2016). J Chiropr Med.
 If you use this tool or pipeline, please cite:
 
 ```
-[Author 1], [Author 2]. Semi-automated Colorimetric Monitoring of Infantile Hemangioma 
+[Dhua AK, Jain VK, Goel P, Yadav DK]. Semi-automated Colorimetric Monitoring of Infantile Hemangioma 
 Treatment Response Using Digital Photographs: A Prospective Pilot Study with Intra- and 
 Inter-rater Reliability Assessment. [Journal] [Year]; [Volume]:[pages]. DOI: [pending]
 ```
